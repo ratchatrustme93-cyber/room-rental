@@ -1,0 +1,167 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  STAFF
+}
+
+enum RoomStatus {
+  VACANT
+  OCCUPIED
+  MAINTENANCE
+}
+
+enum LeaseStatus {
+  ACTIVE
+  ENDED
+}
+
+enum InvoiceStatus {
+  PENDING
+  PAID
+  OVERDUE
+}
+
+model User {
+  id         String     @id @default(cuid())
+  email      String     @unique
+  password   String
+  name       String
+  role       Role       @default(OWNER)
+  properties Property[]
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+}
+
+model Property {
+  id           String   @id @default(cuid())
+  name         String
+  address      String?
+  electricRate Float    @default(8)
+  waterRate    Float    @default(18)
+  promptpayId  String?
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  rooms        Room[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Room {
+  id             String     @id @default(cuid())
+  number         String
+  floor          Int        @default(1)
+  type           String?
+  size           Float?
+  baseRent       Float
+  deposit        Float
+  additionalFees Json       @default("[]")
+  status         RoomStatus @default(VACANT)
+  propertyId     String
+  property       Property   @relation(fields: [propertyId], references: [id])
+  leases         Lease[]
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@unique([propertyId, number])
+}
+
+model Tenant {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String
+  lineId    String?
+  idCard    String?
+  leases    Lease[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Lease {
+  id            String        @id @default(cuid())
+  startDate     DateTime
+  endDate       DateTime?
+  agreedRent    Float
+  electricStart Float         @default(0)
+  waterStart    Float         @default(0)
+  status        LeaseStatus   @default(ACTIVE)
+  roomId        String
+  room          Room          @relation(fields: [roomId], references: [id])
+  tenantId      String
+  tenant        Tenant        @relation(fields: [tenantId], references: [id])
+  meterReadings MeterReading[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+model MeterReading {
+  id                   String   @id @default(cuid())
+  month                Int
+  year                 Int
+  electricPrev         Float
+  electricCurr         Float
+  electricUnits        Float
+  electricRateSnapshot Float
+  electricAmount       Float
+  waterPrev            Float
+  waterCurr            Float
+  waterUnits           Float
+  waterRateSnapshot    Float
+  waterAmount          Float
+  leaseId              String
+  lease                Lease    @relation(fields: [leaseId], references: [id])
+  invoice              Invoice?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@unique([leaseId, month, year])
+}
+
+model Invoice {
+  id              String        @id @default(cuid())
+  invoiceNumber   String        @unique
+  month           Int
+  year            Int
+  rentAmount      Float
+  electricAmount  Float
+  waterAmount     Float
+  additionalAmount Float        @default(0)
+  additionalItems Json          @default("[]")
+  totalAmount     Float
+  dueDate         DateTime
+  status          InvoiceStatus @default(PENDING)
+  promptpayQr     String?
+  meterId         String        @unique
+  meter           MeterReading  @relation(fields: [meterId], references: [id])
+  payment         Payment?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+model Payment {
+  id        String   @id @default(cuid())
+  amount    Float
+  paidAt    DateTime @default(now())
+  method    String   @default("promptpay")
+  slipUrl   String?
+  note      String?
+  invoiceId String   @unique
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id])
+  receipt   Receipt?
+  createdAt DateTime @default(now())
+}
+
+model Receipt {
+  id            String   @id @default(cuid())
+  receiptNumber String   @unique
+  issuedAt      DateTime @default(now())
+  paymentId     String   @unique
+  payment       Payment  @relation(fields: [paymentId], references: [id])
+}
